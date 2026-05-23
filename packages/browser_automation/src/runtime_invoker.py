@@ -177,6 +177,18 @@ def handler(event: dict, context: LambdaContext) -> dict:
         )
         metrics.add_metric(name="AgentCoreInvocationCompleted", unit=MetricUnit.Count, value=1)
 
+        # Treat as a failure if the agent runtime returned ``success: false``
+        # (the AgentCore Runtime wrapper sets this when an exception
+        # propagates up from the script executor — e.g. video encoder
+        # crash). Without this check the Lambda would normalize success
+        # to True (a few lines below) and the Step Functions workflow
+        # would proceed to narration / completion as if a usable
+        # recording had been produced.
+        if not agent_success:
+            error_msg = result.get("error") or "Agent runtime returned success=false with no error message"
+            metrics.add_metric(name="AgentCoreInvocationFailed", unit=MetricUnit.Count, value=1)
+            raise RuntimeError(f"Browser automation failed: {error_msg}")
+
         # Treat as successful if the agent completed at least one step.
         # Some steps may fail due to dynamic page elements (selector
         # timeouts, etc.) but the recording is still usable.  Only
@@ -185,6 +197,17 @@ def handler(event: dict, context: LambdaContext) -> dict:
             error_msg = result.get("error", f"All {total} steps failed — no usable recording")
             metrics.add_metric(name="AgentCoreInvocationFailed", unit=MetricUnit.Count, value=1)
             raise RuntimeError(f"Browser automation failed: {error_msg}")
+
+        # Defensive guard: if the agent claims success but produced
+        # no video at all, still surface this as a failure so SFN
+        # does not advance to narration / completion with a
+        # non-existent S3 object.
+        if not video_key:
+            metrics.add_metric(name="AgentCoreInvocationFailed", unit=MetricUnit.Count, value=1)
+            raise RuntimeError(
+                "Browser automation reported success but produced no video_s3_key. "
+                "Check the runtime logs for encoder or upload errors."
+            )
 
         if failed > 0:
             logger.warning(

@@ -319,10 +319,16 @@ class VideoRecorder:
             "crf": "28",
         }
 
+        last_pts = -1
         for img, orig_idx in deduped:
-            # Compute PTS from the real capture timestamp
+            # Compute PTS from the real capture timestamp, in 1/fps ticks.
+            # Force strict monotonic increase: PyAV / libavformat rejects
+            # equal or out-of-order PTS values with EINVAL during mux,
+            # which can happen here when two consecutive deduped frames
+            # are captured <1/fps apart and round to the same tick.
             elapsed_s = self._frame_timestamps[orig_idx] - self._start_time
-            pts_value = int(elapsed_s * fps)
+            pts_value = max(int(elapsed_s * fps), last_pts + 1)
+            last_pts = pts_value
 
             frame = av.VideoFrame.from_image(img)
             frame.pts = pts_value
