@@ -1,0 +1,24 @@
+aws-bedrock-video-demo-generator
+Copyright 2026 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+This product includes software developed by
+Amazon.com, Inc. and its affiliates.
+
+This product depends on third-party libraries listed in:
+  - packages/api/requirements.txt
+  - packages/analyzer/requirements.txt
+  - packages/script_generator/requirements.txt
+  - packages/browser_automation/requirements.txt
+  - packages/narration/requirements.txt
+  - packages/frontend/package.json
+  - infra/package.json
+
+Each dependency is governed by its own license. Refer to the project page
+of each dependency for license details.
+
+This product uses Amazon Bedrock foundation models (Claude family) and Amazon
+Polly. Use of those services is governed by the AWS Service Terms:
+https://aws.amazon.com/service-terms/
+
+This product uses Amazon Bedrock AgentCore (Browser and Runtime). Use of
+that service is governed by the AWS Service Terms.

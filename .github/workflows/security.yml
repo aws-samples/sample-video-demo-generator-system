@@ -1,0 +1,104 @@
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly Monday 09:00 UTC — catch newly-disclosed CVEs in dependencies
+    - cron: "0 9 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  bandit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install bandit
+        run: pip install bandit
+
+      - name: Run bandit
+        run: |
+          PKGS=""
+          for pkg in api analyzer script_generator browser_automation narration; do
+            if [ -d "packages/$pkg/src" ]; then
+              PKGS="$PKGS packages/$pkg/src"
+            fi
+          done
+          bandit -r $PKGS \
+            -f txt \
+            --severity-level medium \
+            -x "**/test_*,**/tests/**,**/__pycache__/**"
+
+  pip-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pip-audit
+        run: pip install pip-audit
+
+      - name: Audit Python dependencies
+        run: |
+          for pkg in api analyzer script_generator browser_automation narration; do
+            REQ="packages/$pkg/requirements.txt"
+            if [ -f "$REQ" ]; then
+              echo "--- $REQ ---"
+              pip-audit -r "$REQ" --desc
+            fi
+          done
+
+  npm-audit-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install
+        working-directory: packages/frontend
+        run: npm install
+
+      - name: Audit production dependencies
+        working-directory: packages/frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  npm-audit-infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install
+        working-directory: infra
+        run: npm install
+
+      - name: Audit production dependencies
+        working-directory: infra
+        # ALLOW: brace-expansion bundled in aws-cdk-lib (build-time only,
+        # see infra/SECURITY-NOTES.md). Fail on anything else high+.
+        run: |
+          OUTPUT=$(npm audit --omit=dev 2>&1 || true)
+          echo "$OUTPUT"
+          UNEXPECTED=$(echo "$OUTPUT" | grep -E "^(high|critical)" | grep -v "brace-expansion" || true)
+          if [ -n "$UNEXPECTED" ]; then
+            echo "::error::Unexpected high/critical findings"
+            exit 1
+          fi

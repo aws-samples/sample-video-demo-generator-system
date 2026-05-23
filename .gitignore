@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+*.cover
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Node.js (frontend + infra)
+node_modules/
+packages/frontend/dist/
+infra/cdk.out/
+*.js.map
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# AWS
+cdk.context.json
+infra/cdk.out.deploy/
+
+# Bedrock AgentCore local config (contains AWS account ID, IAM role ARN,
+# S3 paths, and absolute local filesystem paths). Use the
+# `.bedrock_agentcore.yaml.example` template under
+# `packages/browser_automation/` to generate your own via `agentcore configure`.
+.bedrock_agentcore.yaml
+.bedrock_agentcore/
+
+# Vendored Lambda dependencies
+packages/*/package/
+
+# Logs
+*.log
+
+security-reports/

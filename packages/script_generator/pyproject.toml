@@ -1,0 +1,9 @@
+[project]
+name = "demo-gen-script-generator"
+version = "1.0.0"
+description = "AI-powered demo script generator using Bedrock"
+requires-python = ">=3.12"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"

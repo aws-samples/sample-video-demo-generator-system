@@ -1,0 +1,1 @@
+# Script generator tests package
