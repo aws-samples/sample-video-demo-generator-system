@@ -171,10 +171,25 @@ export class ComputeStack extends cdk.Stack {
       environment: commonEnv,
     });
 
-    // FFmpeg Lambda layer for narration audio muxing.
-    // Create with: ./scripts/setup-ffmpeg-layer.sh <region>
-    // If the layer doesn't exist yet, the narration Lambda falls back to
-    // imageio-ffmpeg (bundled in requirements.txt) or PyAV.
+    // Optional FFmpeg Lambda layer for narration audio muxing.
+    //
+    // The narration Lambda doesn't require a layer: it ships the
+    // ``imageio-ffmpeg`` Python package (declared in
+    // ``packages/narration/requirements.txt``), which bundles a static
+    // ffmpeg binary that the runtime resolves via
+    // ``imageio_ffmpeg.get_ffmpeg_exe()``. ``packages/narration/src/post_processor.py``
+    // probes ``/opt/bin/ffmpeg`` first, then falls back to the bundled
+    // binary, then to PyAV — so it works out of the box.
+    //
+    // If you already operate an internally-vended ffmpeg layer in your
+    // account (e.g. one published from a Brazil-managed package per
+    // policy 5.2.2.1), pass its ARN via CDK context to attach it:
+    //
+    //   cdk deploy ... -c ffmpegLayerArn=arn:aws:lambda:REGION:ACCT:layer:NAME:VER
+    //
+    // No layer-creation script is shipped here intentionally — pulling
+    // ffmpeg directly from a third-party URL is not allowed under
+    // Amazon's third-party-dependency policy.
     const ffmpegLayerArn = this.node.tryGetContext("ffmpegLayerArn") as string | undefined;
     const ffmpegLayers: lambda.ILayerVersion[] = [];
     if (ffmpegLayerArn) {

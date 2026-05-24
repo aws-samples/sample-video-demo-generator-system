@@ -205,7 +205,6 @@ To report security issues, see [`SECURITY.md`](SECURITY.md).
 │   ├── bootstrap.sh                One-shot deploy
 │   ├── cleanup.sh                  One-shot teardown
 │   ├── setup-agentcore.sh          Used by bootstrap
-│   ├── setup-ffmpeg-layer.sh       Optional ffmpeg layer (else uses imageio-ffmpeg)
 │   ├── security-scan.sh            Bandit + npm audit + pip-audit + secrets
 │   ├── build.sh                    Manual build steps
 │   ├── deploy.sh                   Manual `cdk deploy --all`
