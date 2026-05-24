@@ -2,3 +2,12 @@ aws-lambda-powertools>=2.40.0
 aws-xray-sdk>=2.12.0
 boto3>=1.34.0
 pydantic>=2.5.0
+
+# Bundled static ffmpeg + ffprobe binaries for the post-processor's
+# audio↔video mux. Resolved by ``post_processor._get_ffmpeg_path`` after
+# it checks ``/opt/bin/ffmpeg`` (Lambda-layer fast path). On a fresh
+# aws-samples deployment without a custom layer, this gives the Lambda
+# the tuned ``-c:v copy`` mux path out of the box, with no operator
+# action and no third-party URL — the wheel is fetched from PyPI like
+# any other Python dependency.
+imageio-ffmpeg>=0.5.1
