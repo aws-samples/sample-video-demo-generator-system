@@ -6,6 +6,8 @@ import * as sns from "aws-cdk-lib/aws-sns";
 import * as sns_subs from "aws-cdk-lib/aws-sns-subscriptions";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
+import * as events from "aws-cdk-lib/aws-events";
+import * as targets from "aws-cdk-lib/aws-events-targets";
 import { Construct } from "constructs";
 import { PythonLambda } from "../constructs/python-lambda";
 import type { Tables, Buckets, Secrets } from "./storage-stack";
@@ -261,6 +263,53 @@ export class ComputeStack extends cdk.Stack {
         `arn:aws:bedrock-agentcore:${this.region}:${this.account}:runtime/*`,
       ],
     }));
+
+    // -------------------------------------------------------------------------
+    // AgentCore Runtime pre-warmer.
+    //
+    // The AgentCore Runtime data plane enforces a hard 30 s container init
+    // ceiling on InvokeAgentRuntime. Our agent ships heavy deps (Playwright,
+    // PyAV, ffmpeg helpers) that consistently overshoot that budget on cold
+    // starts, producing RuntimeClientError on the first user invocation
+    // after the container falls cold. To shield user demos from this cold
+    // start, we run a tiny EventBridge-scheduled Lambda that pings the
+    // runtime with a {"warmup": true} payload. The agent's `invoke`
+    // entrypoint short-circuits warmup payloads before importing executor,
+    // so the call returns in <1 s and keeps the container hot.
+    // -------------------------------------------------------------------------
+    const prewarmer = new PythonLambda(this, "AgentRuntimePrewarmer", {
+      functionName: `${appName}-runtime-prewarmer`,
+      description: "Periodically pings AgentCore Runtime to keep the container warm",
+      codePath: `${pkgBase}/browser_automation`,
+      handler: "src.prewarmer_handler.handler",
+      requirementsFile: "requirements-lambda.txt",
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(90),
+      environment: {
+        AGENTCORE_RUNTIME_ARN: ctxAgentRuntimeArn,
+        POWERTOOLS_SERVICE_NAME: `${appName}-runtime-prewarmer`,
+        POWERTOOLS_LOG_LEVEL: "INFO",
+        POWERTOOLS_METRICS_NAMESPACE: "AVDG",
+      },
+    });
+
+    prewarmer.function.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["bedrock-agentcore:InvokeAgentRuntime"],
+      resources: [
+        `arn:aws:bedrock-agentcore:${this.region}:${this.account}:runtime/*`,
+      ],
+    }));
+
+    // Fire every 8 minutes. AgentCore container idle eviction is observed
+    // empirically in the 15-30 minute range; pinging at half that interval
+    // gives us comfortable margin without burning meaningful invocation
+    // cost (~5,400 free-tier-eligible invocations/month).
+    new events.Rule(this, "AgentRuntimePrewarmSchedule", {
+      ruleName: `${appName}-runtime-prewarm`,
+      description: "Keep AgentCore Runtime hot — fires every 8 minutes",
+      schedule: events.Schedule.rate(cdk.Duration.minutes(8)),
+      targets: [new targets.LambdaFunction(prewarmer.function)],
+    });
 
     // Grant analyzer Lambda permissions to use AgentCore Browser for DOM rendering.
     // Sessions are dynamic — scoped to browser resources in this account/region.

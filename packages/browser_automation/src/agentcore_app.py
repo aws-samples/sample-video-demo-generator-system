@@ -33,7 +33,27 @@ def invoke(payload: dict, context: dict) -> dict:
         "options": {"video_quality": "1080p"},
         "authConfig": {...} | null
     }
+
+    A short-circuit warmup path is exposed for the EventBridge pre-warmer:
+
+    {
+        "warmup": true
+    }
+
+    Warmup invocations return immediately *before* any heavy imports or
+    boto3 client construction so they finish well within the AgentCore
+    Runtime's 30 s ``invoke_agent_runtime`` initialization ceiling. Their
+    only purpose is to keep the runtime container hot — the EventBridge
+    schedule fires every few minutes so a real user-driven invocation
+    never lands on a cold container.
     """
+    # Fast path: warm-up ping. Return BEFORE importing executor (which
+    # pulls in Playwright, PyAV, AWS SDKs, etc.). The container stays warm
+    # because the next user invocation will land on the same Fargate task
+    # with all imports already resolved.
+    if payload.get("warmup") is True or payload.get("ping") is True:
+        return {"warm": True, "request_id": payload.get("requestId", "warmup")}
+
     # Propagate env vars from the invoker payload into the runtime environment
     for key in (
         "AGENTCORE_BROWSER_ID",
