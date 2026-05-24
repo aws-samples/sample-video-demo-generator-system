@@ -237,6 +237,7 @@ class ScriptExecutor:
                         target.get("alternate_selectors", []),
                         action_type,
                         is_critical,
+                        last_error=error_msg,
                     )
                     if success:
                         completed += 1

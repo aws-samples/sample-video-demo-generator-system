@@ -211,14 +211,17 @@ class PostProcessor:
         parts: list[str] = []  # ordered list of files to concatenate
         audio_cursor_ms = 0  # current position in the audio timeline
 
-        # Cap silence gaps relative to video duration (10%) to avoid
-        # prolonged dead air while keeping sync accurate.  For a 2-minute
-        # video this allows up to 12s gaps; for a 30s video, up to 3s.
-        # Falls back to 5s absolute cap if video duration is unknown.
+        # Honor the video timeline exactly. The encoder's per-step
+        # timing already accounts for actual page-load and animation
+        # durations, so the silence we insert between segments is the
+        # silence the video genuinely needs. The only safety valve is
+        # a cap at the total video duration: if the encoder ever hands
+        # us a wildly out-of-range timestamp, we don't want to produce
+        # an audio track longer than the video.
         if video_duration_ms > 0:
-            max_silence_ms = max(1000, int(video_duration_ms * 0.10))
+            max_silence_ms = video_duration_ms
         else:
-            max_silence_ms = 5000
+            max_silence_ms = 600_000  # 10 min absolute fallback
 
         logger.info(
             "Silence cap configured",

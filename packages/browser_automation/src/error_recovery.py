@@ -23,8 +23,17 @@ class ErrorRecovery:
         alternate_selectors: list[str],
         action_type: str,
         is_critical: bool,
+        last_error: str = "",
     ) -> tuple[bool, list[RecoveryAttempt]]:
-        """Execute recovery cascade. Returns (success, attempts)."""
+        """Execute recovery cascade. Returns (success, attempts).
+
+        ``last_error`` is the message from the failed primary attempt.
+        We use it to skip Level 1 (same-selector retry) when the
+        failure was a ``wait_for_selector: Timeout`` — repeating the
+        same wait against the same hidden element would just burn
+        another 8 s for no benefit. The remaining levels (alternate
+        selectors, text-based fallback, skip) still run.
+        """
         attempts: list[RecoveryAttempt] = []
 
         # For non-interactive actions (SCROLL, WAIT, SCREENSHOT), just retry once
@@ -56,24 +65,42 @@ class ErrorRecovery:
                     return True, attempts
                 return False, attempts
 
-        # Level 1: Retry with same selector (single retry)
-        try:
-            await asyncio.sleep(1)
-            await self._perform_click_action(action_type, selector)
-            attempts.append(RecoveryAttempt(
-                attempt_number=len(attempts) + 1,
-                strategy=RecoveryStrategy.RETRY_SAME,
-                success=True,
-                details="Retry succeeded",
-            ))
-            return True, attempts
-        except Exception:
+        # Level 1: Retry with the SAME selector — but only when there's
+        # a reasonable chance it will succeed. If the primary attempt
+        # already exhausted ``wait_for_selector`` (i.e. the element was
+        # missing or hidden for the full timeout), retrying immediately
+        # against the same selector just burns another timeout for no
+        # benefit. Skip straight to alternate selectors / text fallback.
+        is_visibility_timeout = (
+            "wait_for_selector" in last_error.lower()
+            and ("timeout" in last_error.lower() or "hidden" in last_error.lower())
+        )
+
+        if is_visibility_timeout:
             attempts.append(RecoveryAttempt(
                 attempt_number=len(attempts) + 1,
                 strategy=RecoveryStrategy.RETRY_SAME,
                 success=False,
-                details="Retry failed",
+                details="Skipped — primary attempt already timed out on visibility",
             ))
+        else:
+            try:
+                await asyncio.sleep(1)
+                await self._perform_click_action(action_type, selector)
+                attempts.append(RecoveryAttempt(
+                    attempt_number=len(attempts) + 1,
+                    strategy=RecoveryStrategy.RETRY_SAME,
+                    success=True,
+                    details="Retry succeeded",
+                ))
+                return True, attempts
+            except Exception:
+                attempts.append(RecoveryAttempt(
+                    attempt_number=len(attempts) + 1,
+                    strategy=RecoveryStrategy.RETRY_SAME,
+                    success=False,
+                    details="Retry failed",
+                ))
 
         # Level 2: Alternate selectors
         for alt in alternate_selectors:
