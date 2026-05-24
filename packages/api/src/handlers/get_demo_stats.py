@@ -31,11 +31,22 @@ def handler(event: dict, context: LambdaContext) -> dict:
 
     table = dynamodb.Table(get_table_name("demo-requests"))
 
-    result = table.query(
-        IndexName="userId-createdAt-index",
-        KeyConditionExpression=Key("userId").eq(user_id),
-    )
-    items = result.get("Items", [])
+    # Paginate through all items — DynamoDB returns at most 1 MB per Query.
+    # Without this loop, users with many demos see truncated stats
+    # (only the first page would count toward totalDemos /
+    # statusBreakdown / completedToday / failedRecent).
+    items: list[dict] = []
+    query_kwargs: dict = {
+        "IndexName": "userId-createdAt-index",
+        "KeyConditionExpression": Key("userId").eq(user_id),
+    }
+    while True:
+        result = table.query(**query_kwargs)
+        items.extend(result.get("Items", []))
+        last_key = result.get("LastEvaluatedKey")
+        if not last_key:
+            break
+        query_kwargs["ExclusiveStartKey"] = last_key
 
     now = datetime.now(timezone.utc)
     twenty_four_hours_ago = (now - timedelta(hours=24)).isoformat()

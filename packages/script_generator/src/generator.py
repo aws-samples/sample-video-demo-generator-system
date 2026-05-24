@@ -60,6 +60,21 @@ def generate_script(
     # Parse response
     output_text = response["output"]["message"]["content"][0]["text"]
     steps = _parse_steps(output_text)
+    if not steps:
+        # Fail fast rather than store an empty DRAFT script and dump the
+        # user on a blank confirmation screen. Step Functions catches the
+        # raised error and marks the demo FAILED with a meaningful message,
+        # which is more actionable than a silent zero-step demo.
+        logger.error(
+            "Script generation produced zero parseable steps",
+            output_len=len(output_text),
+            output_preview=output_text[:300],
+        )
+        raise RuntimeError(
+            "Script generation produced zero parseable steps from the model output. "
+            "The model response may have been truncated or malformed; consider "
+            "regenerating the script."
+        )
     steps = assign_narration_importance(steps)
 
     # Validate

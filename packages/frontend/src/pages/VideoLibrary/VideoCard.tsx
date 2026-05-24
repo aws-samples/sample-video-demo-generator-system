@@ -18,7 +18,15 @@ export default function VideoCard({ demo, onPlay, onDelete }: VideoCardProps) {
         role="button"
         tabIndex={0}
         aria-label={`Play ${demo.description}`}
-        onKeyDown={(e) => e.key === "Enter" && onPlay(demo.requestId)}
+        onKeyDown={(e) => {
+          // WAI-ARIA Button Pattern: native <button> activates on both
+          // Enter and Space, so a role="button" element must do the
+          // same. preventDefault stops Space from scrolling the page.
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onPlay(demo.requestId);
+          }
+        }}
       >
         {demo.thumbnailUrl ? (
           <img src={demo.thumbnailUrl} alt="" className="h-full w-full object-cover" />
