@@ -43,7 +43,16 @@ export class SecurityStack extends cdk.Stack {
         {
           name: "AWSManagedRulesCommonRuleSet",
           priority: 2,
-          overrideAction: { none: {} },
+          // Count mode (not block): this managed group includes
+          // SizeRestrictions_BODY (blocks bodies >8 KB) and XSS/SQLi
+          // inspection. The PUT /api/demos/{id}/script payload carries a full
+          // steps array (CSS selectors, alternate selectors, narration) that
+          // can exceed 8 KB and contains selector syntax that can false-
+          // positive on the XSS/SQLi rules. Running in Count first lets us
+          // observe matches in CloudWatch without breaking script editing;
+          // flip individual rules to block once metrics confirm no false
+          // positives. See security-reports/threat-model-mitigations.md (T2).
+          overrideAction: { count: {} },
           visibilityConfig: {
             cloudWatchMetricsEnabled: true,
             metricName: `${appName}-common-rules`,
@@ -59,7 +68,10 @@ export class SecurityStack extends cdk.Stack {
         {
           name: "AWSManagedRulesKnownBadInputsRuleSet",
           priority: 3,
-          overrideAction: { none: {} },
+          // Count mode (not block) for the same rollout reason as the Common
+          // rule set above — observe matches before enforcing to avoid
+          // breaking legitimate script-edit payloads.
+          overrideAction: { count: {} },
           visibilityConfig: {
             cloudWatchMetricsEnabled: true,
             metricName: `${appName}-bad-inputs`,

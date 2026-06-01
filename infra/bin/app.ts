@@ -54,6 +54,10 @@ const cdn = new CdnStack(app, `${appName}-cdn`, {
   frontendBucketName: storage.buckets.frontend.bucketName,
   videoBucketArn: storage.buckets.videos.bucketArn,
   videoBucketName: storage.buckets.videos.bucketName,
+  // Associate the CLOUDFRONT-scoped WAF Web ACL with the app distribution.
+  // The rate-limit rule blocks; the managed rule groups run in Count mode
+  // (see security-stack.ts) so this cannot break legitimate API traffic.
+  webAclArn: security.webAcl.attrArn,
 });
 
 const frontend = new FrontendStack(app, `${appName}-frontend`, {
@@ -93,7 +97,7 @@ NagSuppressions.addResourceSuppressionsByPath(
     },
     {
       id: "AwsSolutions-CFR2",
-      reason: `WAF is attached to CloudFront via SecurityStack (${appName}-security WebACL). cdk-nag inspects the imported distribution and doesn't see the cross-stack association.`,
+      reason: `WAFv2 Web ACL (${appName}-security WebACL) is associated with this distribution via webAclId in cdn-stack.ts. cdk-nag may not resolve the cross-stack ARN token during synth.`,
     },
   ],
 );
@@ -112,7 +116,7 @@ NagSuppressions.addResourceSuppressionsByPath(
     },
     {
       id: "AwsSolutions-CFR2",
-      reason: "WAF is attached via SecurityStack.",
+      reason: "WAF is intentionally not associated with the video distribution: video objects can exceed the managed rule body-inspection limits, and this distribution serves only OAC-gated, signed-URL video reads. The app distribution (which fronts /api/* and the SPA) carries the Web ACL. Revisit if the video path gains mutating endpoints.",
     },
   ],
 );

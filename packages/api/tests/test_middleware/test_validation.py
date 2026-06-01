@@ -56,3 +56,19 @@ def test_empty_body_uses_defaults():
     result = handler(event, MagicMock())
     assert result["statusCode"] == 200
     assert event["_validated_body"].count == 0
+
+
+def test_oversized_body_rejected():
+    @validate_body(SampleModel)
+    def handler(event, context):
+        return {"statusCode": 200}
+
+    # Construct a syntactically valid JSON body that exceeds the 1 MiB guard.
+    oversized_name = "a" * (1024 * 1024 + 1)
+    event = {"body": json.dumps({"name": oversized_name})}
+    result = handler(event, MagicMock())
+    assert result["statusCode"] == 413
+    body = json.loads(result["body"])
+    assert body["error"] == "PAYLOAD_TOO_LARGE"
+    # Handler must not have run / populated the validated body.
+    assert "_validated_body" not in event

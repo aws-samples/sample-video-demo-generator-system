@@ -12,6 +12,10 @@ interface CdnStackProps extends cdk.StackProps {
   frontendBucketName: string;
   videoBucketArn: string;
   videoBucketName: string;
+  // ARN of the CLOUDFRONT-scoped WAFv2 Web ACL to associate with the app
+  // distribution. CLOUDFRONT-scoped ACLs attach via the distribution's
+  // webAclId property (not a CfnWebACLAssociation).
+  webAclArn: string;
 }
 
 export class CdnStack extends cdk.Stack {
@@ -22,6 +26,7 @@ export class CdnStack extends cdk.Stack {
     super(scope, id, props);
 
     const { appName, restApi } = props;
+    const { webAclArn } = props;
 
     // Import buckets by ARN to avoid cross-stack cyclic references
     const frontendBucket = s3.Bucket.fromBucketAttributes(this, "FrontendBucket", {
@@ -79,6 +84,13 @@ export class CdnStack extends cdk.Stack {
         },
       },
       defaultRootObject: "index.html",
+      // Associate the CLOUDFRONT-scoped WAFv2 Web ACL. The rate-limit rule
+      // blocks (volumetric protection); the managed rule groups run in Count
+      // mode (see security-stack.ts), so legitimate API/SPA traffic — including
+      // the >8 KB script-edit payloads on PUT /api/demos/{id}/script — is not
+      // blocked. Promote managed rules to block after observing CloudWatch
+      // metrics. Without this association the Web ACL enforced nothing (T2).
+      webAclId: webAclArn,
       errorResponses: [
         { httpStatus: 403, responseHttpStatus: 200, responsePagePath: "/index.html" },
         { httpStatus: 404, responseHttpStatus: 200, responsePagePath: "/index.html" },
