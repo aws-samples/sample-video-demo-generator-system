@@ -93,13 +93,18 @@ def _get_runtime_arn() -> str:
     if AGENT_RUNTIME_ARN:
         return AGENT_RUNTIME_ARN
 
-    # Fallback: list runtimes and find ours by name
+    # Fallback: list runtimes and find ours by name.
+    # ListAgentRuntimes is a CONTROL-plane API, so it must be called on the
+    # ``bedrock-agentcore-control`` client — the data-plane
+    # ``bedrock-agentcore`` client (used for InvokeAgentRuntime below) does not
+    # expose it. The control-plane response returns the list under
+    # ``agentRuntimes`` (each item has ``agentRuntimeName``/``agentRuntimeArn``).
     agent_name = os.environ.get("AGENTCORE_AGENT_NAME", "avdg-browser-agent")
     # Use the Lambda region for discovery — the agent should be in the same region
-    client = boto3.client("bedrock-agentcore", region_name=REGION, config=_AGENTCORE_CLIENT_CONFIG)
+    client = boto3.client("bedrock-agentcore-control", region_name=REGION, config=_AGENTCORE_CLIENT_CONFIG)
     try:
         resp = client.list_agent_runtimes(maxResults=50)
-        for rt in resp.get("agentRuntimeSummaries", []):
+        for rt in resp.get("agentRuntimes", []):
             if agent_name in rt.get("agentRuntimeName", ""):
                 arn = rt.get("agentRuntimeArn", "")
                 logger.info("Found runtime ARN by name", agent_name=agent_name, arn=arn)

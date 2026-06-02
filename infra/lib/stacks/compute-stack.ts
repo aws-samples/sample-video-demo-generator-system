@@ -272,11 +272,21 @@ export class ComputeStack extends cdk.Stack {
         "bedrock-agentcore:InvokeAgentRuntime",
         "bedrock-agentcore:InvokeAgent",
         "bedrock-agentcore:GetAgentRuntime",
-        "bedrock-agentcore:ListAgentRuntimes",
       ],
       resources: [
         `arn:aws:bedrock-agentcore:${this.region}:${this.account}:runtime/*`,
       ],
+    }));
+
+    // ListAgentRuntimes is a control-plane list operation that does not act on
+    // a specific runtime ARN, so IAM requires Resource "*". The invoker uses
+    // it only as a fallback to discover the runtime ARN by name when
+    // AGENTCORE_RUNTIME_ARN is not set (see runtime_invoker._get_runtime_arn).
+    // List returns only names/ARNs (no sensitive data), so "*" here is the
+    // minimum that makes the action functional.
+    browserInvoker.function.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["bedrock-agentcore:ListAgentRuntimes"],
+      resources: ["*"],
     }));
 
     // -------------------------------------------------------------------------
@@ -341,9 +351,26 @@ export class ComputeStack extends cdk.Stack {
       ],
     }));
 
-    // Grant permissions
-    const allTables = Object.values(tables);
-    const allBuckets = Object.values(buckets);
+    // -------------------------------------------------------------------------
+    // Per-function least-privilege grants (T4 remediation).
+    //
+    // Previously every Lambda was granted read/write to ALL 8 DynamoDB tables
+    // and ALL 4 S3 buckets via a blanket loop. That meant a compromise of any
+    // single function (dependency vuln, deserialization bug) immediately
+    // yielded read/write to the entire data layer. The grants below scope each
+    // role to only the tables/buckets that function actually touches at
+    // runtime, mapped from the handler source. Tables/buckets a function reads
+    // and writes use grantReadWriteData / grantReadWrite; read-only paths use
+    // grantReadData. The `metrics` table and `frontend` bucket are granted to
+    // nothing (no runtime references). No Lambda publishes to the SNS status
+    // topic (ws-notifier is its subscriber), so the prior blanket
+    // grantPublish is removed.
+    // -------------------------------------------------------------------------
+
+    // Full list of application Lambdas — used for the monitoring stack's
+    // per-function alarms (exported via this.allFunctions). Note: this list no
+    // longer drives any blanket IAM grant; each role is scoped individually
+    // below.
     const allLambdas = [
       api.function, auth.function,
       wsConnect.function, wsDisconnect.function,
@@ -351,11 +378,48 @@ export class ComputeStack extends cdk.Stack {
       narration.function, browserInvoker.function,
     ];
 
-    for (const fn of allLambdas) {
-      for (const table of allTables) table.grantReadWriteData(fn);
-      for (const bucket of allBuckets) bucket.grantReadWrite(fn);
-      statusTopic.grantPublish(fn);
-    }
+    // api-handler (router → all REST handlers + the storeTaskToken path):
+    //   demoRequests RW, demoScripts RW, userSettings RW (settings),
+    //   videoMetadata RW (delete_demo, update_retention, VideoRepository),
+    //   analysisCache table RW (flush_cache delete); videos S3 (presigned GET
+    //   + delete_object) and analysisCache S3 (flush_cache delete).
+    tables.demoRequests.grantReadWriteData(api.function);
+    tables.demoScripts.grantReadWriteData(api.function);
+    tables.userSettings.grantReadWriteData(api.function);
+    tables.videoMetadata.grantReadWriteData(api.function);
+    tables.analysisCache.grantReadWriteData(api.function);
+    buckets.videos.grantReadWrite(api.function);
+    buckets.analysisCache.grantReadWrite(api.function);
+
+    // auth-handler (auth_login): no DynamoDB / S3 access — only Secrets
+    // Manager (CloudFront signing key + API key hash), granted below.
+
+    // WebSocket connection lifecycle handlers — each only touches the
+    // wsConnections table (PutItem / DeleteItem / UpdateItem / Scan).
+    tables.wsConnections.grantReadWriteData(wsConnect.function);
+    tables.wsConnections.grantReadWriteData(wsDisconnect.function);
+    tables.wsConnections.grantReadWriteData(wsStatus.function);
+    tables.wsConnections.grantReadWriteData(wsNotifier.function);
+
+    // website-analyzer — analysis cache only (DynamoDB index + S3 payload).
+    tables.analysisCache.grantReadWriteData(analyzer.function);
+    buckets.analysisCache.grantReadWrite(analyzer.function);
+
+    // script-generator — writes the generated script and updates the demo
+    // status (demoRequests UpdateItem).
+    tables.demoScripts.grantReadWriteData(scriptGen.function);
+    tables.demoRequests.grantReadWriteData(scriptGen.function);
+
+    // narration-generator — reads/writes the narration and videos buckets
+    // (Polly output + ffmpeg mux replacing the silent video). No DynamoDB.
+    buckets.narration.grantReadWrite(narration.function);
+    buckets.videos.grantReadWrite(narration.function);
+
+    // browser-automation (runtime_invoker) — only polls demoRequests for the
+    // agent's terminal status (GetItem). The actual video/DDB writes during a
+    // demo are performed by the AgentCore Runtime agent under its own
+    // agentCoreBrowserRole, not this Lambda's role.
+    tables.demoRequests.grantReadData(browserInvoker.function);
 
     // Grant read access to the API key hash secret only to Lambdas that
     // need to validate API keys. Other Lambdas have no business reading it.
