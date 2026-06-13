@@ -1,0 +1,9 @@
+[project]
+name = "demo-gen-analyzer"
+version = "1.0.0"
+description = "Website analyzer for demo generation"
+requires-python = ">=3.12"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"

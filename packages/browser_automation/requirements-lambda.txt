@@ -1,0 +1,5 @@
+# Minimal requirements for the Lambda shim (runtime_invoker.py)
+# The actual browser automation runs on AgentCore Runtime, not Lambda.
+aws-lambda-powertools[all]>=2.40.0
+boto3>=1.34.0
+pydantic>=2.5.0

@@ -1,0 +1,24 @@
+{
+  "app": "npx ts-node --prefer-ts-exts bin/app.ts",
+  "watch": {
+    "include": ["**"],
+    "exclude": ["README.md", "node_modules", "build", "*.js", "*.d.ts"]
+  },
+  "context": {
+    "_comment": "Override these via cdk --context KEY=VALUE or by editing this file. accountId/region default to your AWS CLI profile when blank.",
+    "accountId": "",
+    "region": "us-east-1",
+    "appName": "avdg",
+    "environment": "dev",
+    "_comment_corsAllowedOrigin": "Set to the CloudFront app distribution URL emitted by `cdk deploy avdg-cdn` (output AppDistributionUrl). The first deploy can leave this blank; redeploy compute+api after CDN comes up.",
+    "corsAllowedOrigin": "",
+    "corsAllowedOrigins": [],
+    "_comment_ssrfAllowedHosts": "Comma-separated hostnames whose private/metadata IPs are nonetheless OK as analyzer targets. Leave empty to deny all such hosts.",
+    "ssrfAllowedHosts": "",
+    "_comment_videoDistributionDomain": "Set to the CloudFront video distribution domain emitted by `cdk deploy avdg-cdn` (output VideoDistributionUrl, without https://). The first deploy can leave this blank; downstream Lambdas just won't return videoUrl until set.",
+    "videoDistributionDomain": "",
+    "_comment_agentCore": "Set after `bash scripts/setup-agentcore.sh` prints the Browser ID and Runtime ARN. Leave empty for first synth — browser_automation will fail until configured, but the rest of the stack will deploy.",
+    "agentCoreBrowserId": "",
+    "agentCoreRuntimeArn": ""
+  }
+}

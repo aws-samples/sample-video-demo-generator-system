@@ -1,0 +1,85 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dev dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Install package dependencies
+        run: |
+          for pkg in api analyzer script_generator narration browser_automation; do
+            pip install -r packages/$pkg/requirements.txt
+          done
+
+      - name: Lint (ruff)
+        run: |
+          for pkg in api analyzer script_generator narration browser_automation; do
+            python -m ruff check packages/$pkg/src
+          done
+
+      - name: Test
+        run: pytest -q --no-cov
+
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+
+      - name: Install
+        working-directory: infra
+        run: npm install
+
+      - name: Build
+        working-directory: infra
+        run: npm run build
+
+      - name: Test
+        working-directory: infra
+        run: npm test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: packages/frontend/package-lock.json
+
+      - name: Install
+        working-directory: packages/frontend
+        run: npm install
+
+      - name: Build
+        working-directory: packages/frontend
+        run: npm run build
+
+      - name: Test
+        working-directory: packages/frontend
+        run: npm test
