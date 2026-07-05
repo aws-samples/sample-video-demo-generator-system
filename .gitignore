@@ -32,6 +32,9 @@ infra/cdk.out/
 *.swo
 .DS_Store
 
+# Kiro
+.kiro/
+
 # AWS
 cdk.context.json
 infra/cdk.out.deploy/
